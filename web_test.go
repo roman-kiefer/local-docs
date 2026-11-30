@@ -120,7 +120,7 @@ func TestSyncWebSourceKeepsOnOutageAndDropsRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, failures := syncWebSource(root, ws, nil)
+	docs, failures := syncWebSource(dataDir(root, ""), ws, nil)
 	if len(docs) != 3 || failures != 0 {
 		t.Fatalf("docs=%d failures=%d", len(docs), failures)
 	}
@@ -133,13 +133,13 @@ func TestSyncWebSourceKeepsOnOutageAndDropsRemoved(t *testing.T) {
 		}
 	}
 	// unchanged re-sync reuses entries
-	again, _ := syncWebSource(root, ws, docs)
+	again, _ := syncWebSource(dataDir(root, ""), ws, docs)
 	if len(again) != 3 || again[0].Modified != docs[0].Modified {
 		t.Fatalf("expected reuse, got %+v", again)
 	}
 	// outage keeps old documents
 	srv.Close()
-	kept, _ := syncWebSource(root, ws, docs)
+	kept, _ := syncWebSource(dataDir(root, ""), ws, docs)
 	if len(kept) != 3 {
 		t.Fatalf("outage dropped documents: %d", len(kept))
 	}
@@ -153,7 +153,7 @@ func TestConfigWebSourceOnly(t *testing.T) {
 		}
 	}
 	write(`{"web_sources":[{"url":"https://KB.example.com/docs#x"}]}`)
-	cfg, err := readConfig(root)
+	_, cfg, err := resolveIndex(root, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestConfigWebSourceOnly(t *testing.T) {
 	}
 	for _, bad := range []string{`{"web_sources":[{"url":"ftp://x/"}]}`, `{"web_sources":[{"url":"https://u:p@x/"}]}`, `{}`} {
 		write(bad)
-		if _, err := readConfig(root); err == nil {
+		if _, _, err := resolveIndex(root, "", true); err == nil {
 			t.Errorf("expected error for %s", bad)
 		}
 	}

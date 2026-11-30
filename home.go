@@ -2,7 +2,6 @@ package main
 
 import (
 	"embed"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,14 +11,14 @@ import (
 //go:embed all:.agents/skills config.example.json
 var embeddedFS embed.FS
 
-// dataDirOverride is set once at startup from config.json (data_dir).
-var dataDirOverride string
-
-func dataDir(root string) string {
-	if dataDirOverride != "" {
-		return dataDirOverride
+func dataDir(root, configured string) string {
+	if configured == "" {
+		return filepath.Join(root, "data")
 	}
-	return filepath.Join(root, "data")
+	if !filepath.IsAbs(configured) {
+		return filepath.Join(root, configured)
+	}
+	return filepath.Clean(configured)
 }
 
 // defaultHome is the per-user directory used when nothing else selects a root.
@@ -56,25 +55,6 @@ func resolveRoot(flagValue string) (string, error) {
 		pick = d
 	}
 	return filepath.Abs(pick)
-}
-
-// applyDataDir reads the optional data_dir from config.json (relative paths are
-// relative to root). Errors are ignored here; readConfig reports config problems.
-func applyDataDir(root string) {
-	b, err := os.ReadFile(filepath.Join(root, "config.json"))
-	if err != nil {
-		return
-	}
-	var c struct {
-		DataDir string `json:"data_dir"`
-	}
-	if json.Unmarshal(b, &c) != nil || c.DataDir == "" {
-		return
-	}
-	if !filepath.IsAbs(c.DataDir) {
-		c.DataDir = filepath.Join(root, c.DataDir)
-	}
-	dataDirOverride = filepath.Clean(c.DataDir)
 }
 
 var errNoExe = errors.New("cannot determine executable path")

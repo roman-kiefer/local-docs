@@ -46,6 +46,41 @@ local-docs page --id <ID-aus-Treffer> --page 12
 local-docs version
 ```
 
+### Nach Kategorien suchen
+
+Eine Installation kann mehrere Kategorien verwalten. Jede Kategorie enthält ihre eigenen Ordner und Webseiten. Werkzeugpfade und `data_dir` gelten für die gesamte Konfiguration.
+
+```json
+{
+  "default_category": "arbeit",
+  "categories": {
+    "arbeit": {
+      "sources": ["D:\\Arbeit\\Dokumentation"],
+      "web_sources": [{"url": "https://wiki.example.com/docs/"}]
+    },
+    "versicherung": {
+      "sources": ["D:\\Privat\\Versicherungen"]
+    },
+    "haushalt": {
+      "sources": ["D:\\Privat\\Haushalt"]
+    }
+  }
+}
+```
+
+```powershell
+local-docs categories
+local-docs sync --category versicherung
+local-docs search --category versicherung --query "Selbstbeteiligung"
+local-docs page --category versicherung --id <ID-aus-Treffer> --page 2
+```
+
+Kategorienamen beginnen mit einem Buchstaben von A bis Z oder einer Ziffer und können zusätzlich Bindestriche und Unterstriche enthalten. Groß- und Kleinschreibung spielt bei der Auswahl keine Rolle. `categories` listet die Namen und markiert die Standardkategorie. `sync`, `search` und `page` verwenden ohne `--category` den konfigurierten Standard. Ist keiner gesetzt, muss der Aufruf eine Kategorie angeben. Zu einem Suchtreffer gehört immer der Index, aus dem er stammt.
+
+In Codex startet `$local-doc-search Versicherung Welche Selbstbeteiligung gilt für meine Hausratversicherung?` die Suche in der Kategorie **Versicherung**. `$local-doc-search Versicherung` wählt sie im aktuellen Chat aus und fragt nach dem Suchbegriff.
+
+Bestehende Installationen können ihre bisherigen `sources` und `web_sources` auf oberster Ebene und den vorhandenen Index weiterverwenden. Wenn du auf Kategorien wechselst, verschiebe die Quelllisten in die gewünschte Kategorie und synchronisiere diese einmal. Jede Kategorie nutzt unter dem bestehenden Indexpfad ein eigenes Verzeichnis. Der bisherige Index bleibt beim Wechsel auf der Festplatte.
+
 ### Aktualisieren
 
 `local-docs update --check` meldet, ob ein neueres Release existiert; `local-docs update` laedt es, prueft die SHA-256-Summe aus `SHA256SUMS`, ersetzt das Programm (die alte Datei bleibt bis zum naechsten Start als `.old`) und aktualisiert die bereits installierten Skills. Nach `sync`, `search` und `page` erscheint hoechstens einmal taeglich ein Hinweis auf stderr, wenn eine neue Version vorliegt; mit `"check_updates": false` in `config.json` abschaltbar. Entwicklungsbuilds (`dev`) pruefen und ersetzen sich nicht. Der Skill `local-doc-update` fuehrt das auf ausdrueckliche Anfrage fuer Agenten aus.
@@ -58,7 +93,7 @@ Go 1.23 oder neuer wird nur zum Bauen benoetigt: `go run . search --query "..."`
 
 ### Webseiten als Quelle
 
-Zusaetzlich zu Ordnern kann eine URL in `web_sources` eingetragen werden. `sync` ruft die Seite ab, folgt Links rekursiv und indexiert den Text jeder Seite. Es werden nur Seiten unterhalb des angegebenen URL-Pfads mit gleichem Host besucht; Links nach aussen und Weiterleitungen aus diesem Bereich heraus werden ignoriert.
+Zusätzlich zu Ordnern kann eine URL in `web_sources` eingetragen werden. Die Liste steht in der jeweiligen Kategorie oder bei einer Konfiguration ohne Kategorien auf oberster Ebene. `sync` ruft die Seite ab, folgt Links rekursiv und indexiert den Text jeder Seite. Es werden nur Seiten unterhalb des angegebenen URL-Pfads mit gleichem Host besucht; Links nach aussen und Weiterleitungen aus diesem Bereich heraus werden ignoriert.
 
 ```json
 "web_sources": [

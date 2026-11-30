@@ -45,7 +45,7 @@ func TestPlainTextExtraction(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := Document{ID: fileID(path), Path: path, Format: strings.TrimPrefix(filepath.Ext(name), ".")}
-		texts, err := extract(root, Config{}, d)
+		texts, err := extract(dataDir(root, ""), Config{}, d)
 		if err != nil || len(texts) != 1 {
 			t.Fatalf("%s: %v %v", name, texts, err)
 		}
@@ -97,7 +97,7 @@ func TestConfigRejectsSourceOverlap(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "config.json"), b, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readConfig(root); err == nil {
+	if _, _, err := resolveIndex(root, "", true); err == nil {
 		t.Fatal("expected overlap error")
 	}
 }

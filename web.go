@@ -304,7 +304,7 @@ func normalizeText(s string) string {
 
 // syncWebSource crawls one source and returns its documents. If the source is
 // unavailable, previously indexed pages are kept.
-func syncWebSource(root string, ws WebSource, previous []Document) ([]Document, int) {
+func syncWebSource(indexDir string, ws WebSource, previous []Document) ([]Document, int) {
 	var mine []Document
 	old := make(map[string]Document)
 	for _, d := range previous {
@@ -329,14 +329,14 @@ func syncWebSource(root string, ws WebSource, previous []Document) ([]Document, 
 			continue
 		}
 		d := Document{ID: urlID(p.URL), Path: p.URL, Source: ws.URL, Format: "html", Family: p.URL, SHA256: hash, Size: int64(len(p.Text)), Modified: now, Status: "ready"}
-		texts, err := writeParts(root, d.ID, []string{p.Text})
+		texts, err := writeParts(indexDir, d.ID, []string{p.Text})
 		if err != nil {
 			d.Status, d.Error = "error", err.Error()
 			fmt.Fprintln(os.Stderr, "warning:", p.URL, err)
 			failures++
 		} else {
 			d.Texts = texts
-			removeStale(root, old[p.URL].Texts, texts)
+			removeStale(indexDir, old[p.URL].Texts, texts)
 		}
 		docs = append(docs, d)
 	}

@@ -229,13 +229,13 @@ func maybeNotifyUpdate(root string) {
 	if version == "dev" {
 		return
 	}
+	var cfg Config
 	if b, err := os.ReadFile(filepath.Join(root, "config.json")); err == nil {
-		var c Config
-		if json.Unmarshal(b, &c) == nil && c.CheckUpdates != nil && !*c.CheckUpdates {
+		if json.Unmarshal(b, &cfg) == nil && cfg.CheckUpdates != nil && !*cfg.CheckUpdates {
 			return
 		}
 	}
-	stamp := filepath.Join(dataDir(root), "update-check.json")
+	stamp := filepath.Join(dataDir(root, cfg.DataDir), "update-check.json")
 	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < 24*time.Hour {
 		return
 	}

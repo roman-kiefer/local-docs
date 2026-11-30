@@ -47,15 +47,15 @@ func TestResolveRootOrder(t *testing.T) {
 
 func TestDataDirOverride(t *testing.T) {
 	root := t.TempDir()
-	defer func() { dataDirOverride = "" }()
-	if dataDir(root) != filepath.Join(root, "data") {
+	if dataDir(root, "") != filepath.Join(root, "data") {
 		t.Fatal("default data dir")
 	}
 	abs := t.TempDir()
-	os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"data_dir":"`+filepath.ToSlash(abs)+`"}`), 0600)
-	applyDataDir(root)
-	if dataDir(root) != filepath.Clean(abs) {
-		t.Fatalf("override: %s", dataDir(root))
+	if got := dataDir(root, abs); got != filepath.Clean(abs) {
+		t.Fatalf("absolute override: %s", got)
+	}
+	if got := dataDir(root, "cache"); got != filepath.Join(root, "cache") {
+		t.Fatalf("relative override: %s", got)
 	}
 }
 
@@ -216,12 +216,10 @@ func TestDevBuildNotUpdated(t *testing.T) {
 func TestDataDirOverlapsSource(t *testing.T) {
 	root := t.TempDir()
 	src := t.TempDir()
-	defer func() { dataDirOverride = "" }()
 	inside := filepath.Join(src, "index")
 	cfg := `{"sources":["` + filepath.ToSlash(src) + `"],"data_dir":"` + filepath.ToSlash(inside) + `"}`
 	os.WriteFile(filepath.Join(root, "config.json"), []byte(cfg), 0600)
-	applyDataDir(root)
-	if _, err := readConfig(root); err == nil {
+	if _, _, err := resolveIndex(root, "", true); err == nil {
 		t.Fatal("data_dir inside source accepted")
 	}
 }

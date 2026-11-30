@@ -23,14 +23,21 @@ import (
 )
 
 type Config struct {
-	Sources         []string    `json:"sources"`
-	WebSources      []WebSource `json:"web_sources"`
-	PopplerBin      string      `json:"poppler_bin"`
-	PDFToText       string      `json:"pdftotext"`
-	LibreOffice     string      `json:"libreoffice"`
-	EnableLegacyDOC bool        `json:"enable_legacy_doc"`
-	DataDir         string      `json:"data_dir"`
-	CheckUpdates    *bool       `json:"check_updates"`
+	Sources         []string                   `json:"sources"`
+	WebSources      []WebSource                `json:"web_sources"`
+	PopplerBin      string                     `json:"poppler_bin"`
+	PDFToText       string                     `json:"pdftotext"`
+	LibreOffice     string                     `json:"libreoffice"`
+	EnableLegacyDOC bool                       `json:"enable_legacy_doc"`
+	DataDir         string                     `json:"data_dir"`
+	CheckUpdates    *bool                      `json:"check_updates"`
+	Categories      map[string]CategorySources `json:"categories"`
+	DefaultCategory string                     `json:"default_category"`
+}
+
+type CategorySources struct {
+	Sources    []string    `json:"sources"`
+	WebSources []WebSource `json:"web_sources"`
 }
 
 type Document struct {
@@ -67,13 +74,12 @@ func main() {
 	rootFlag := flag.String("root", "", "home directory with config.json and data (default: LOCAL_DOCS_HOME, ./ if it has config.json, else user data dir)")
 	flag.Parse()
 	if flag.NArg() == 0 {
-		fatal(errors.New("use: local-docs [--root DIR] init|config|sync|search|page|install|update|version"))
+		fatal(errors.New("use: local-docs [--root DIR] init|config|categories|sync|search|page|install|update|version"))
 	}
 	root, err := resolveRoot(*rootFlag)
 	if err != nil {
 		fatal(err)
 	}
-	applyDataDir(root)
 	cmd := flag.Arg(0)
 	switch cmd {
 	case "version":
@@ -87,6 +93,10 @@ func main() {
 		err = updateSelf(root, *check)
 	case "config":
 		err = configCommand(root, flag.Args()[1:])
+	case "categories":
+		fs := flag.NewFlagSet("categories", flag.ExitOnError)
+		_ = fs.Parse(flag.Args()[1:])
+		err = listCategories(root)
 	case "init":
 		path := filepath.Join(root, "config.json")
 		if err = initConfig(root); err == nil {
@@ -96,13 +106,18 @@ func main() {
 			err = nil
 		}
 	case "sync":
+		fs := flag.NewFlagSet("sync", flag.ExitOnError)
+		category := categoryFlag(fs)
+		_ = fs.Parse(flag.Args()[1:])
+		var indexDir string
 		var cfg Config
-		cfg, err = readConfig(root)
+		indexDir, cfg, err = resolveIndex(root, *category, true)
 		if err == nil {
-			err = syncDocs(root, cfg)
+			err = syncDocs(indexDir, cfg)
 		}
 	case "search":
 		fs := flag.NewFlagSet("search", flag.ExitOnError)
+		category := categoryFlag(fs)
 		query := fs.String("query", "", "literal search phrase")
 		all := fs.Bool("all", false, "include fallback variants")
 		limit := fs.Int("limit", 100, "maximum number of hits")
@@ -110,20 +125,26 @@ func main() {
 		if *query == "" {
 			err = errors.New("search requires --query")
 		} else {
-			err = searchDocs(root, *query, *all, *limit)
+			var indexDir string
+			indexDir, _, err = resolveIndex(root, *category, false)
+			if err == nil {
+				err = searchDocs(indexDir, *query, *all, *limit)
+			}
 		}
 	case "page":
 		fs := flag.NewFlagSet("page", flag.ExitOnError)
+		category := categoryFlag(fs)
 		id := fs.String("id", "", "document ID from search")
 		page := fs.Int("page", 0, "PDF page number")
 		_ = fs.Parse(flag.Args()[1:])
 		if *id == "" || *page < 1 {
 			err = errors.New("page requires --id and positive --page")
 		} else {
+			var indexDir string
 			var cfg Config
-			cfg, err = readConfig(root)
+			indexDir, cfg, err = resolveIndex(root, *category, true)
 			if err == nil {
-				err = viewPage(root, cfg, *id, *page)
+				err = viewPage(indexDir, cfg, *id, *page)
 			}
 		}
 	default:
@@ -156,44 +177,38 @@ func initConfig(root string) error {
 	return err
 }
 
-func readConfig(root string) (Config, error) {
-	var cfg Config
-	b, err := os.ReadFile(filepath.Join(root, "config.json"))
-	if err != nil {
-		return cfg, fmt.Errorf("config.json: %w (run init first)", err)
-	}
-	if err = json.Unmarshal(b, &cfg); err != nil {
-		return cfg, err
-	}
+func validateSources(root string, cfg *Config) error {
 	if len(cfg.Sources) == 0 && len(cfg.WebSources) == 0 {
-		return cfg, errors.New("config requires at least one source or web source")
+		return errors.New("config requires at least one source or web source")
 	}
 	for i, ws := range cfg.WebSources {
-		if cfg.WebSources[i], err = normalizeWebSource(ws); err != nil {
-			return cfg, err
+		normalized, err := normalizeWebSource(ws)
+		if err != nil {
+			return err
 		}
+		cfg.WebSources[i] = normalized
 	}
-	root, err = filepath.Abs(root)
+	root, err := filepath.Abs(root)
 	if err != nil {
-		return cfg, err
+		return err
 	}
 	for i, source := range cfg.Sources {
 		if !filepath.IsAbs(source) {
-			return cfg, fmt.Errorf("source must be absolute: %q", source)
+			return fmt.Errorf("source must be absolute: %q", source)
 		}
 		abs, err := filepath.Abs(source)
 		if err != nil {
-			return cfg, err
+			return err
 		}
 		if within(abs, root) || within(root, abs) {
-			return cfg, fmt.Errorf("project and source overlap: %q", source)
+			return fmt.Errorf("project and source overlap: %q", source)
 		}
-		if data := dataDir(root); within(abs, data) || within(data, abs) {
-			return cfg, fmt.Errorf("data directory and source overlap: %q", source)
+		if data := dataDir(root, cfg.DataDir); within(abs, data) || within(data, abs) {
+			return fmt.Errorf("data directory and source overlap: %q", source)
 		}
 		cfg.Sources[i] = filepath.Clean(abs)
 	}
-	return cfg, nil
+	return nil
 }
 
 func within(parent, child string) bool {
@@ -201,9 +216,9 @@ func within(parent, child string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func readManifest(root string) (Manifest, error) {
+func readManifest(indexDir string) (Manifest, error) {
 	var m Manifest
-	b, err := os.ReadFile(filepath.Join(dataDir(root), "manifest.json"))
+	b, err := os.ReadFile(filepath.Join(indexDir, "manifest.json"))
 	if os.IsNotExist(err) {
 		return Manifest{Schema: 1}, nil
 	}
@@ -312,8 +327,8 @@ func supported(path string, cfg Config) bool {
 	}
 }
 
-func syncDocs(root string, cfg Config) error {
-	m, err := readManifest(root)
+func syncDocs(indexDir string, cfg Config) error {
+	m, err := readManifest(indexDir)
 	if err != nil {
 		return err
 	}
@@ -375,7 +390,7 @@ func syncDocs(root string, cfg Config) error {
 			}
 			family, version := familyVersion(path)
 			d := Document{ID: fileID(path), Path: path, Source: source, Format: strings.ToLower(strings.TrimPrefix(filepath.Ext(path), ".")), Family: family, Version: version, SHA256: hash, Size: info.Size(), Modified: info.ModTime().UTC().Format(time.RFC3339Nano), Status: "ready"}
-			texts, err := extract(root, cfg, d)
+			texts, err := extract(indexDir, cfg, d)
 			if err != nil {
 				d.Status = "error"
 				d.Error = err.Error()
@@ -386,7 +401,7 @@ func syncDocs(root string, cfg Config) error {
 				if d.Format == "pdf" {
 					d.Pages = len(texts)
 				}
-				removeStale(root, oldDoc.Texts, texts)
+				removeStale(indexDir, oldDoc.Texts, texts)
 			}
 			docs = append(docs, d)
 			return nil
@@ -396,7 +411,7 @@ func syncDocs(root string, cfg Config) error {
 		}
 	}
 	for _, ws := range cfg.WebSources {
-		webDocs, n := syncWebSource(root, ws, m.Documents)
+		webDocs, n := syncWebSource(indexDir, ws, m.Documents)
 		failures += n
 		for _, d := range webDocs {
 			webKept[d.ID] = true
@@ -406,29 +421,29 @@ func syncDocs(root string, cfg Config) error {
 	for _, d := range m.Documents {
 		if isWebDoc(d) {
 			if !webKept[d.ID] {
-				removeStale(root, d.Texts, nil)
+				removeStale(indexDir, d.Texts, nil)
 			}
 		} else if !seen[strings.ToLower(filepath.Clean(d.Path))] {
-			removeStale(root, d.Texts, nil)
+			removeStale(indexDir, d.Texts, nil)
 		}
 	}
 	sort.Slice(docs, func(i, j int) bool { return strings.ToLower(docs[i].Path) < strings.ToLower(docs[j].Path) })
 	m.Documents, m.Updated = docs, time.Now().UTC().Format(time.RFC3339)
-	if err := atomicJSON(filepath.Join(dataDir(root), "manifest.json"), m); err != nil {
+	if err := atomicJSON(filepath.Join(indexDir, "manifest.json"), m); err != nil {
 		return err
 	}
-	fmt.Printf("sync: %d documents, %d errors; manifest: %s\n", len(docs), failures, filepath.Join(dataDir(root), "manifest.json"))
+	fmt.Printf("sync: %d documents, %d errors; manifest: %s\n", len(docs), failures, filepath.Join(indexDir, "manifest.json"))
 	return nil
 }
 
-func removeStale(root string, previous, current []string) {
+func removeStale(indexDir string, previous, current []string) {
 	keep := make(map[string]bool)
 	for _, p := range current {
 		keep[p] = true
 	}
 	for _, p := range previous {
 		if !keep[p] && strings.HasPrefix(filepath.Clean(p), "text"+string(filepath.Separator)) {
-			_ = os.Remove(filepath.Join(dataDir(root), p))
+			_ = os.Remove(filepath.Join(indexDir, p))
 		}
 	}
 }
@@ -446,7 +461,7 @@ func poppler(cfg Config, name string) string {
 	return filepath.Join(cfg.PopplerBin, name)
 }
 
-func extract(root string, cfg Config, d Document) ([]string, error) {
+func extract(indexDir string, cfg Config, d Document) ([]string, error) {
 	var parts []string
 	switch d.Format {
 	case "pdf":
@@ -495,15 +510,15 @@ func extract(root string, cfg Config, d Document) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("unsupported format %s", d.Format)
 	}
-	return writeParts(root, d.ID, parts)
+	return writeParts(indexDir, d.ID, parts)
 }
 
-func writeParts(root, id string, parts []string) ([]string, error) {
+func writeParts(indexDir, id string, parts []string) ([]string, error) {
 	paths := make([]string, len(parts))
 	for i, content := range parts {
 		name := fmt.Sprintf("%s-p%04d.txt", id, i+1)
 		rel := filepath.Join("text", name)
-		path := filepath.Join(dataDir(root), rel)
+		path := filepath.Join(indexDir, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return nil, err
 		}
@@ -652,11 +667,11 @@ func preference(d Document) int {
 	return 3
 }
 
-func searchDocs(root, query string, all bool, limit int) error {
+func searchDocs(indexDir, query string, all bool, limit int) error {
 	if limit < 1 {
 		return errors.New("limit must be positive")
 	}
-	m, err := readManifest(root)
+	m, err := readManifest(indexDir)
 	if err != nil {
 		return err
 	}
@@ -669,7 +684,7 @@ func searchDocs(root, query string, all bool, limit int) error {
 			continue
 		}
 		for i, p := range d.Texts {
-			byText[strings.ToLower(filepath.Clean(filepath.Join(dataDir(root), p)))] = struct {
+			byText[strings.ToLower(filepath.Clean(filepath.Join(indexDir, p)))] = struct {
 				doc  Document
 				page int
 			}{d, i + 1}
@@ -678,7 +693,7 @@ func searchDocs(root, query string, all bool, limit int) error {
 	if len(byText) == 0 {
 		return errors.New("empty index; run sync")
 	}
-	cmd := exec.Command("rg", "--json", "--ignore-case", "--fixed-strings", "--", query, filepath.Join(dataDir(root), "text"))
+	cmd := exec.Command("rg", "--json", "--ignore-case", "--fixed-strings", "--", query, filepath.Join(indexDir, "text"))
 	b, err := cmd.Output()
 	if err != nil {
 		var ex *exec.ExitError
@@ -754,8 +769,8 @@ func searchDocs(root, query string, all bool, limit int) error {
 	return nil
 }
 
-func viewPage(root string, cfg Config, id string, page int) error {
-	m, err := readManifest(root)
+func viewPage(indexDir string, cfg Config, id string, page int) error {
+	m, err := readManifest(indexDir)
 	if err != nil {
 		return err
 	}
@@ -772,7 +787,7 @@ func viewPage(root string, cfg Config, id string, page int) error {
 		if page > d.Pages {
 			return fmt.Errorf("page %d exceeds %d pages", page, d.Pages)
 		}
-		viewDir := filepath.Join(dataDir(root), "views")
+		viewDir := filepath.Join(indexDir, "views")
 		if err := os.MkdirAll(viewDir, 0755); err != nil {
 			return err
 		}
