@@ -90,7 +90,8 @@ func TestEmbeddedSkillsAndConfig(t *testing.T) {
 	}
 	base := filepath.Join(t.TempDir(), "skills")
 	root := t.TempDir()
-	if err := installSkills(base, root, false, false); err != nil {
+	target := skillTarget{base: base}
+	if err := installSkills(target, root, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if !skillMatches(filepath.Join(base, "local-doc-search"), skills["local-doc-search"]) {
@@ -99,13 +100,75 @@ func TestEmbeddedSkillsAndConfig(t *testing.T) {
 	// differing skill is kept without force, replaced with backup under force
 	p := filepath.Join(base, "local-doc-sync", "SKILL.md")
 	os.WriteFile(p, []byte("x"), 0644)
-	installSkills(base, root, false, false)
+	installSkills(target, root, false, false)
 	if b, _ := os.ReadFile(p); string(b) != "x" {
 		t.Fatal("kept skill was overwritten")
 	}
-	installSkills(base, root, true, false)
+	installSkills(target, root, true, false)
 	if b, _ := os.ReadFile(p); string(b) == "x" {
 		t.Fatal("force did not replace")
+	}
+}
+
+func TestCodexSkillMigration(t *testing.T) {
+	const name = "local-doc-search"
+	skills, err := embeddedSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name                    string
+		current, force, refresh bool
+		wantBundled, wantLegacy bool
+	}{
+		{name: "move customized skill on install"},
+		{name: "refresh migrated skill", refresh: true, wantBundled: true},
+		{name: "keep conflicting copies", current: true, refresh: true, wantBundled: true, wantLegacy: true},
+		{name: "back up conflicting legacy copy", current: true, force: true, wantBundled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			root := t.TempDir()
+			target := skillTarget{
+				base:       filepath.Join(home, ".agents", "skills"),
+				legacyBase: filepath.Join(home, ".codex", "skills"),
+			}
+			legacy := filepath.Join(target.legacyBase, name)
+			current := filepath.Join(target.base, name)
+			custom := map[string][]byte{"SKILL.md": []byte("custom instructions")}
+			if err := writeSkill(legacy, custom); err != nil {
+				t.Fatal(err)
+			}
+			if tc.current {
+				if err := writeSkill(current, skills[name]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := installSkills(target, root, tc.force, tc.refresh); err != nil {
+				t.Fatal(err)
+			}
+			want := custom
+			if tc.wantBundled {
+				want = skills[name]
+			}
+			if !skillMatches(current, want) {
+				t.Fatalf("unexpected skill at %s", current)
+			}
+			if _, err := os.Lstat(legacy); tc.wantLegacy && err != nil || !tc.wantLegacy && !os.IsNotExist(err) {
+				t.Fatalf("unexpected legacy skill state: %v", err)
+			}
+			if tc.wantBundled && !tc.wantLegacy {
+				backups, err := filepath.Glob(filepath.Join(root, "skill-backups", "*", "*", name))
+				if err != nil || len(backups) != 1 || !skillMatches(backups[0], custom) {
+					t.Fatalf("custom copy was not backed up: %v, %v", backups, err)
+				}
+			}
+			if tc.refresh {
+				if _, err := os.Lstat(filepath.Join(target.base, "local-doc-sync")); !os.IsNotExist(err) {
+					t.Fatalf("refresh should skip missing skills: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -232,7 +295,7 @@ func TestRefreshKeepsSymlinkedSkill(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
-	if err := installSkills(base, t.TempDir(), false, true); err != nil {
+	if err := installSkills(skillTarget{base: base}, t.TempDir(), false, true); err != nil {
 		t.Fatal(err)
 	}
 	if !isSymlink(link) {

@@ -35,12 +35,20 @@ func installDir() (string, error) {
 	return filepath.Join(h, ".local", "bin"), nil
 }
 
-func skillTargets() ([]string, error) {
+type skillTarget struct {
+	base       string
+	legacyBase string
+}
+
+func skillTargets() ([]skillTarget, error) {
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	return []string{filepath.Join(h, ".claude", "skills"), filepath.Join(h, ".codex", "skills")}, nil
+	return []skillTarget{
+		{base: filepath.Join(h, ".claude", "skills")},
+		{base: filepath.Join(h, ".agents", "skills"), legacyBase: filepath.Join(h, ".codex", "skills")},
+	}, nil
 }
 
 func embeddedSkills() (map[string]map[string][]byte, error) {
@@ -95,18 +103,30 @@ func writeSkill(dir string, files map[string][]byte) error {
 	return nil
 }
 
-// installSkills writes the embedded skills into base (one skills directory).
+// installSkills writes the embedded skills into one client's skills directory.
 // refresh only touches skills that already exist; force replaces differing
 // ones after moving them to a backup under root.
-func installSkills(base, root string, force, refresh bool) error {
+func installSkills(target skillTarget, root string, force, refresh bool) error {
 	skills, err := embeddedSkills()
 	if err != nil {
 		return err
 	}
 	backup := filepath.Join(root, "skill-backups", time.Now().Format("20060102-150405"))
 	for name, files := range skills {
-		dest := filepath.Join(base, name)
+		dest := filepath.Join(target.base, name)
+		if target.legacyBase != "" {
+			skip, err := migrateSkill(filepath.Join(target.legacyBase, name), dest, backup, files, force)
+			if err != nil {
+				return err
+			}
+			if skip {
+				continue
+			}
+		}
 		_, statErr := os.Lstat(dest)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return statErr
+		}
 		exists := statErr == nil
 		switch {
 		case !exists && refresh:
@@ -121,20 +141,62 @@ func installSkills(base, root string, force, refresh bool) error {
 			fmt.Printf("skill %s: differs, kept (use --force to back up and replace)\n", dest)
 			continue
 		case exists:
-			b := filepath.Join(backup, filepath.Base(filepath.Dir(base)), name)
-			if err := os.MkdirAll(filepath.Dir(b), 0700); err != nil {
+			if err := backUpSkill(dest, backup); err != nil {
 				return err
 			}
-			if err := os.Rename(dest, b); err != nil {
-				return err
-			}
-			fmt.Printf("skill %s: previous version saved in %s\n", dest, b)
 		}
 		if err := writeSkill(dest, files); err != nil {
 			return err
 		}
 		fmt.Printf("skill %s: installed\n", dest)
 	}
+	return nil
+}
+
+// migrateSkill returns skip when existing copies need to be left in place.
+func migrateSkill(legacy, dest, backup string, files map[string][]byte, force bool) (bool, error) {
+	old, err := os.Lstat(legacy)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	current, err := os.Lstat(dest)
+	if err == nil {
+		if force || (current.Mode()&os.ModeSymlink == 0 && skillMatches(legacy, files)) {
+			return false, backUpSkill(legacy, backup)
+		}
+		fmt.Printf("skill %s: legacy copy kept alongside %s (use --force to back up the legacy copy)\n", legacy, dest)
+		return true, nil
+	}
+	if !os.IsNotExist(err) {
+		return false, err
+	}
+	if old.Mode()&os.ModeSymlink != 0 && !force {
+		fmt.Printf("skill %s: legacy link kept (use --force to back up and replace)\n", legacy)
+		return true, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		return false, err
+	}
+	if err := os.Rename(legacy, dest); err != nil {
+		return false, err
+	}
+	fmt.Printf("skill %s: moved to %s\n", legacy, dest)
+	return false, nil
+}
+
+func backUpSkill(path, backup string) error {
+	client := filepath.Base(filepath.Dir(filepath.Dir(path)))
+	dest := filepath.Join(backup, client, filepath.Base(path))
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return err
+	}
+	if err := os.Rename(path, dest); err != nil {
+		return err
+	}
+	fmt.Printf("skill %s: previous version saved in %s\n", path, dest)
 	return nil
 }
 
@@ -178,8 +240,8 @@ func installSelf(root string) error {
 	if err != nil {
 		return err
 	}
-	for _, base := range targets {
-		if err := installSkills(base, root, *force, *refresh); err != nil {
+	for _, target := range targets {
+		if err := installSkills(target, root, *force, *refresh); err != nil {
 			return err
 		}
 	}

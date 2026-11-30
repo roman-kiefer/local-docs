@@ -30,7 +30,7 @@ Image-only PDFs require OCR before indexing. DOCX, ODT, Markdown, text files, an
 ### Install a prebuilt release
 
 1. Download `local-docs_<os>_<arch>.zip` from GitHub Releases, extract it, and run `local-docs install`. On Windows, the installer copies the binary to `%LOCALAPPDATA%\Programs\local-docs` and adds that directory to your user `PATH`. On Linux and macOS, it copies the binary to `~/.local/bin` and prints instructions if you need to add that directory to `PATH`. Use `--no-path` to skip this step.
-2. Install ripgrep (`rg`) and Poppler (`pdfinfo`, `pdftotext`, and `pdftoppm`). LibreOffice is only required for legacy `.doc` files. The installer also checks the external tools and installs the bundled skills under `~/.claude/skills` and `~/.codex/skills`. It leaves existing, differing skills in place unless you use `--force` to back them up and replace them.
+2. Install ripgrep (`rg`) and Poppler (`pdfinfo`, `pdftotext`, and `pdftoppm`). LibreOffice is only required for legacy `.doc` files. The installer checks the external tools and installs the bundled skills under `~/.agents/skills/` for Codex and `~/.claude/skills/` for Claude Code.
 3. Run `local-docs config` to open `config.json` and set your source folders and any custom tool paths. The command creates the file if needed, prints its path, and opens it with `VISUAL`, `EDITOR`, or the system default. Use `local-docs config --path` to print the path without opening an editor.
 
 The application directory holds `config.json` and, by default, `data/`. The CLI selects it in this order:
@@ -85,6 +85,8 @@ Category names start with an ASCII letter or digit and may also contain hyphens 
 
 In chat, ask the agent to use the `local-doc-search` skill and name the category. For example, “Use local-doc-search to find my home insurance deductible in the insurance category.” If you give the skill only a category name, it selects that category for the current chat and asks for a search term.
 
+You can also invoke the skill directly with `$local-doc-search insurance What is my deductible?` in Codex or `/local-doc-search insurance What is my deductible?` in Claude Code. Start the chat in a local environment that can run `local-docs` and access your index. Run `local-docs sync --category insurance` first to build the index for this example.
+
 Existing installations can continue to use top-level `sources` and `web_sources` with their existing index. To adopt categories, move the source lists into the appropriate category and run `sync` for it once. Each category gets a separate directory under the index path. The existing uncategorized index stays on disk.
 
 ### Update an installed release
@@ -136,6 +138,8 @@ Files in the same document family and version keep separate manifest entries. Th
 ## Repository and skills
 
 Edit the skill sources in `.agents/skills/`. The build embeds them in the binary, and `local-docs install` installs the matching versions into the personal skill directories. `local-docs update` refreshes installed skills. A client that also discovers skills in the repository may show both copies. `local-docs install --force` backs up and replaces older links created by `scripts/install-skills.ps1`. Backups are stored in `skill-backups/` under the application directory.
+
+Use `local-docs install --skills-only` to install the bundled skills without reinstalling the CLI. Installation and updates move existing local-docs skill directories for Codex from `~/.codex/skills/` to `~/.agents/skills/` when the destination is free. If both locations contain a skill, the installer can back up the legacy copy automatically when it matches the bundled version. If the installer reports a conflicting legacy copy or link, use `local-docs install --skills-only --force` to back up the affected copies and install the bundled versions.
 
 For a new checkout, run `local-docs init` or copy `config.example.json` to `config.json`, then set your source directories and tool paths. Keep `config.json`, generated index data, local executables, and local VS Code settings out of Git.
 
