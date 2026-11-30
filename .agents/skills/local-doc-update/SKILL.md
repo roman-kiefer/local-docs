@@ -1,16 +1,16 @@
 ---
 name: local-doc-update
-description: Pruefe auf ausdrueckliche Anfrage, ob eine neue Version des Programms local-docs vorliegt, und installiere sie.
+description: Check for or install a newer local-docs release on explicit request.
 ---
 
-# local-docs aktualisieren
+# Update local-docs
 
-Nutze diesen Skill nur, wenn der Nutzer das Programm `local-docs` aktualisieren oder auf eine neue Version pruefen lassen moechte. Normale Suchen oder ein Index-Sync loesen kein Update aus. Das Update ersetzt die ausfuehrbare Datei und darf nie ungefragt erfolgen.
+Use this skill only when the user asks to check for a new `local-docs` release or install one. Updating replaces the executable and requires a user request.
 
-1. `local-docs version` ausfuehren und die installierte Version merken.
-2. `local-docs update --check` ausfuehren. Meldet es keine neue Version, dem Nutzer das mitteilen und enden.
-3. Gibt es eine neue Version, nenne alte und neue Version und frage, ob installiert werden soll, sofern der Nutzer nicht schon ausdruecklich das Update verlangt hat.
-4. Dann `local-docs update` ausfuehren. Das Programm prueft die SHA-256-Summe des Release, ersetzt sich selbst und aktualisiert die bereits installierten Skills.
-5. Melde alte und neue Version. Falls der Index betroffen sein koennte, weise auf `local-docs sync` hin, fuehre es aber nur auf Anfrage aus (Skill `local-doc-sync`).
+1. Run `local-docs version` to record the installed version.
+2. Run `local-docs update --check`. If no new release is available, report that and stop.
+3. If a new release is available, report the installed and available versions. Ask whether to install it if the user requested only a check.
+4. Run `local-docs update` when the user has requested installation. The program verifies the release checksum, replaces its executable, and refreshes installed skills.
+5. Report the previous and installed versions. If a change affects the index, mention `local-docs sync` and use the `local-doc-sync` skill only if the user requests a refresh.
 
-Bei Fehlern (Netzwerk, Pruefsumme) die Ausgabe wiedergeben und nichts manuell ersetzen. Eine Entwicklungsversion (`dev`) wird nicht ersetzt.
+If a network or checksum error occurs, report the error and stop. Development builds (`dev`) cannot self-update.

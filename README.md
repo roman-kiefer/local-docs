@@ -1,68 +1,74 @@
-# Zentrale Dokumentationssuche
+# Local documentation search
 
-Durchsucht verteilte Dokumentation (PDF, DOCX, ODT, MD, TXT) aus mehreren Quellordnern in einem Schritt und nennt zu jedem Treffer Originalpfad, Version und Seite bzw. Zeile. Windows-Kommandozeile in Go. Die Originaldateien verbleiben in den Quellordnern. Der lokale Index liegt unter `data/` und wird vom Programm verwaltet.
+`local-docs` gives AI agents like Codex and Claude a searchable index of your documentation. Ask a question in chat, and the bundled `local-doc-search` skill helps the agent find relevant passages and cite the original file or URL, including the PDF page or line number.
 
-## Was das Tool macht
+The Go command-line tool indexes PDF, DOCX, ODT, Markdown, and text files across multiple folders, along with configured websites. It keeps the index on your machine and reads source files in place.
 
-- `sync` liest die konfigurierten Quellordner und extrahiert den Text in einen lokalen Index unter `data/`. PDFs werden seitenweise abgelegt.
-- `search` durchsucht diesen Text mit ripgrep. Jeder Treffer nennt ID, Version, Seite bzw. Zeile und den Pfad der Originaldatei.
-- `page` rendert eine PDF-Seite als PNG, um einen Treffer im Original zu pruefen (Tabellen, Abbildungen, Layout).
-- Drei Skills (`local-doc-search`, `local-doc-sync`, `local-doc-update`) machen die Suche aus Codex und Claude nutzbar.
+## What the tool does
 
-## Vorteile
+- `sync` reads the configured folders and websites and extracts their text into a local index. For PDFs, it stores text by page.
+- `search` uses ripgrep to find matches. Each result includes a document ID, version when recognized, page or line, and the original path or URL.
+- `page` renders a PDF page as a PNG so you can check tables, figures, and layout.
+- The bundled `local-doc-search`, `local-doc-sync`, and `local-doc-update` skills make these workflows available in Codex and Claude.
 
-- **Eine Suche statt vieler Ordner:** mehrere Quellordner und Formate werden gemeinsam durchsucht.
-- **Nachvollziehbar:** Originalpfad, Version und PDF-Seite sind Teil jedes Treffers und lassen sich zitieren und gegenpruefen.
-- **Versionsbewusst:** Dokumentfamilie und Version werden aus Datei- und Ordnernamen erkannt. `-nokey.pdf` erscheint zuerst, `--all` zeigt alle Varianten.
-- **Schnell und inkrementell:** gesucht wird in lokalem Text; `sync` verarbeitet nur Dateien, deren SHA-256 sich geaendert hat.
-- **Sicher:** Originale werden nur gelesen. Der Index ist abgeleitet und jederzeit neu aufbaubar. Voruebergehend fehlende Quellen bleiben im Manifest erhalten.
-- **Lokal:** keine Cloud, keine Datenweitergabe.
+## Why use it
 
-## Nutzen fuer KI-Agenten
+- **Search across sources.** One query covers the folders and formats in the selected index.
+- **Verify and cite results.** Open the original document or URL at the reported page or line.
+- **Account for versions.** The tool identifies document families and versions from file and folder names. Among hits for the same family and version, it prefers `-nokey.pdf` files. Use `--all` to include fallback variants.
+- **Keep indexing incremental.** Sync compares SHA-256 hashes and re-extracts only changed documents. Entries from temporarily unavailable sources stay in the manifest.
+- **Keep the index local.** The CLI searches local text. When you use a skill, the agent receives the results it retrieves.
 
-- **Aufbereiteter Klartext statt Binaerformat:** PDF, DOCX und ODT lassen sich von Agenten nicht effizient lesen. Der Index stellt sie als durchsuchbaren Text bereit, bei PDFs pro Seite.
-- **Gezielter Zugriff:** Ein Agent bekommt nur die Treffer, statt ganze Handbuecher in den Kontext zu laden. Das spart Kontext und Zeit.
-- **Belegbare Antworten:** Pfad, Version und Seite bzw. Zeile ermoeglichen Quellenangaben, die Menschen pruefen koennen.
-- **Visuelle Gegenpruefung:** `page` liefert die Originalseite als Bild, wenn der Text allein nicht reicht.
-- **Verlaessliche Nutzung:** Die tabellarische Ausgabe und die mitgelieferten Skills geben Agenten einen festen Ablauf. Verschiedene Versionen eines Dokuments werden dabei nicht gleichgesetzt.
+## Using the index with AI agents
 
-Grenzen: Fuer bildbasierte PDFs gibt es keine OCR, sie liefern keinen Text. DOCX, ODT, MD, TXT und Webseiten haben nur Zeilen-, keine Seitenreferenzen. Details stehen in den Abschnitten unten.
+Agents can search extracted text and retrieve relevant excerpts without loading entire manuals into context. The returned source locations support citations, and `page` lets the agent inspect the original PDF layout when text alone is insufficient. The skills provide steps for handling variants, citing sources, and checking PDF pages.
 
-## Einrichtung
+Image-only PDFs require OCR before indexing. DOCX, ODT, Markdown, text files, and web pages provide line references.
 
-### Mit fertigem Programm (ohne Go)
+## Setup
 
-1. Von den GitHub-Releases das Archiv `local-docs_<os>_<arch>.zip` laden, entpacken und `local-docs install` ausfuehren. Das kopiert das Programm nach `%LOCALAPPDATA%\Programs\local-docs` (Linux/macOS: `~/.local/bin`), traegt es in den User-PATH ein (`--no-path` verhindert das), legt die Skills unter `~/.claude/skills` und `~/.codex/skills` an (vorhandene abweichende Skills bleiben unberuehrt, `--force` sichert und ersetzt sie) und prueft die externen Werkzeuge.
-2. ripgrep (`rg`) und Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) muessen weiterhin installiert sein. `soffice.com` ist nur fuer alte `.doc`-Dateien erforderlich.
-3. `config.json` anpassen: `local-docs config` legt sie bei Bedarf an, gibt den Pfad aus und oeffnet sie im Editor (`VISUAL`/`EDITOR`, sonst Standardanwendung des Systems). `local-docs config --path` gibt nur den Pfad aus.
+### Install a prebuilt release
 
-Das Datenverzeichnis (`config.json`, `data/`) wird in dieser Reihenfolge bestimmt: `--root DIR`, Umgebungsvariable `LOCAL_DOCS_HOME`, das Arbeitsverzeichnis, falls dort eine `config.json` liegt (bisheriges Verhalten), sonst `%LOCALAPPDATA%\local-docs` (Linux/macOS: Benutzer-Konfigurationsverzeichnis). Mit `"data_dir"` in `config.json` laesst sich nur der Index (`data/`) an einen anderen Ort legen; relative Pfade gelten ab dem Datenverzeichnis.
+1. Download `local-docs_<os>_<arch>.zip` from GitHub Releases, extract it, and run `local-docs install`. On Windows, the installer copies the binary to `%LOCALAPPDATA%\Programs\local-docs` and adds that directory to your user `PATH`. On Linux and macOS, it copies the binary to `~/.local/bin` and prints instructions if you need to add that directory to `PATH`. Use `--no-path` to skip this step.
+2. Install ripgrep (`rg`) and Poppler (`pdfinfo`, `pdftotext`, and `pdftoppm`). LibreOffice is only required for legacy `.doc` files. The installer also checks the external tools and installs the bundled skills under `~/.claude/skills` and `~/.codex/skills`. It leaves existing, differing skills in place unless you use `--force` to back them up and replace them.
+3. Run `local-docs config` to open `config.json` and set your source folders and any custom tool paths. The command creates the file if needed, prints its path, and opens it with `VISUAL`, `EDITOR`, or the system default. Use `local-docs config --path` to print the path without opening an editor.
+
+The application directory holds `config.json` and, by default, `data/`. The CLI selects it in this order:
+
+1. The `--root DIR` option.
+2. The `LOCAL_DOCS_HOME` environment variable.
+3. The current directory if it contains a `config.json`.
+4. The default location, `%LOCALAPPDATA%\local-docs` on Windows or the `local-docs` subdirectory of your user configuration directory on Linux and macOS.
+
+Use `"data_dir"` in `config.json` to move the index. Relative paths are resolved from the directory containing `config.json`.
 
 ```powershell
 local-docs sync
-local-docs search --query "Zeiterfassung"
-local-docs search --query "Zeiterfassung" --all
-local-docs page --id <ID-aus-Treffer> --page 12
+local-docs search --query "time tracking"
+local-docs search --query "time tracking" --all
+local-docs page --id DOCUMENT_ID --page 12
 local-docs version
 ```
 
-### Nach Kategorien suchen
+Replace `DOCUMENT_ID` with the ID of a PDF from the search results.
 
-Eine Installation kann mehrere Kategorien verwalten. Jede Kategorie enthält ihre eigenen Ordner und Webseiten. Werkzeugpfade und `data_dir` gelten für die gesamte Konfiguration.
+### Search by category
+
+One installation can manage multiple categories. Give each category its own folders and websites. Tool paths and `data_dir` apply to the entire configuration.
 
 ```json
 {
-  "default_category": "arbeit",
+  "default_category": "work",
   "categories": {
-    "arbeit": {
-      "sources": ["D:\\Arbeit\\Dokumentation"],
+    "work": {
+      "sources": ["D:\\Work\\Documentation"],
       "web_sources": [{"url": "https://wiki.example.com/docs/"}]
     },
-    "versicherung": {
-      "sources": ["D:\\Privat\\Versicherungen"]
+    "insurance": {
+      "sources": ["D:\\Personal\\Insurance"]
     },
-    "haushalt": {
-      "sources": ["D:\\Privat\\Haushalt"]
+    "household": {
+      "sources": ["D:\\Personal\\Household"]
     }
   }
 }
@@ -70,49 +76,67 @@ Eine Installation kann mehrere Kategorien verwalten. Jede Kategorie enthält ihr
 
 ```powershell
 local-docs categories
-local-docs sync --category versicherung
-local-docs search --category versicherung --query "Selbstbeteiligung"
-local-docs page --category versicherung --id <ID-aus-Treffer> --page 2
+local-docs sync --category insurance
+local-docs search --category insurance --query "deductible"
+local-docs page --category insurance --id DOCUMENT_ID --page 2
 ```
 
-Kategorienamen beginnen mit einem Buchstaben von A bis Z oder einer Ziffer und können zusätzlich Bindestriche und Unterstriche enthalten. Groß- und Kleinschreibung spielt bei der Auswahl keine Rolle. `categories` listet die Namen und markiert die Standardkategorie. `sync`, `search` und `page` verwenden ohne `--category` den konfigurierten Standard. Ist keiner gesetzt, muss der Aufruf eine Kategorie angeben. Zu einem Suchtreffer gehört immer der Index, aus dem er stammt.
+Category names start with an ASCII letter or digit and may also contain hyphens and underscores. Names are case-insensitive. `categories` lists the names and marks the default. When you omit `--category`, `sync`, `search`, and `page` use the configured default. Specify a category if there is no default. Use the same category when opening the PDF page from a search result.
 
-In Codex startet `$local-doc-search Versicherung Welche Selbstbeteiligung gilt für meine Hausratversicherung?` die Suche in der Kategorie **Versicherung**. `$local-doc-search Versicherung` wählt sie im aktuellen Chat aus und fragt nach dem Suchbegriff.
+In chat, ask the agent to use the `local-doc-search` skill and name the category. For example, “Use local-doc-search to find my home insurance deductible in the insurance category.” If you give the skill only a category name, it selects that category for the current chat and asks for a search term.
 
-Bestehende Installationen können ihre bisherigen `sources` und `web_sources` auf oberster Ebene und den vorhandenen Index weiterverwenden. Wenn du auf Kategorien wechselst, verschiebe die Quelllisten in die gewünschte Kategorie und synchronisiere diese einmal. Jede Kategorie nutzt unter dem bestehenden Indexpfad ein eigenes Verzeichnis. Der bisherige Index bleibt beim Wechsel auf der Festplatte.
+Existing installations can continue to use top-level `sources` and `web_sources` with their existing index. To adopt categories, move the source lists into the appropriate category and run `sync` for it once. Each category gets a separate directory under the index path. The existing uncategorized index stays on disk.
 
-### Aktualisieren
+### Update an installed release
 
-`local-docs update --check` meldet, ob ein neueres Release existiert; `local-docs update` laedt es, prueft die SHA-256-Summe aus `SHA256SUMS`, ersetzt das Programm (die alte Datei bleibt bis zum naechsten Start als `.old`) und aktualisiert die bereits installierten Skills. Nach `sync`, `search` und `page` erscheint hoechstens einmal taeglich ein Hinweis auf stderr, wenn eine neue Version vorliegt; mit `"check_updates": false` in `config.json` abschaltbar. Entwicklungsbuilds (`dev`) pruefen und ersetzen sich nicht. Der Skill `local-doc-update` fuehrt das auf ausdrueckliche Anfrage fuer Agenten aus.
+Run `local-docs update --check` to check for a newer release. `local-docs update` downloads the release, verifies it against `SHA256SUMS`, replaces the binary, and refreshes already installed skills. The updater saves the previous binary as `.old` and removes it the next time you run `local-docs update` or `local-docs update --check`.
 
-### Aus dem Quellcode
+After `sync`, `search`, or `page`, the binary can report an available update on stderr at most once a day. Set `"check_updates": false` in `config.json` to disable this check. Development builds (`dev`) skip release checks and self-updates. The `local-doc-update` skill checks or updates the program on request.
 
-Go 1.23 oder neuer wird nur zum Bauen benoetigt: `go run . search --query "..."` im Projektordner oder `go build -o local-docs.exe .` fuer eine eigenstaendige EXE. Releases entstehen automatisch, wenn ein Tag `v*` gepusht wird (`.github/workflows/release.yml`: Tests, Builds fuer Windows, Linux und macOS, `SHA256SUMS`).
+### Build from source
 
-`sync` erkennt PDF, DOCX, ODT sowie Markdown- und Textdateien (MD, TXT; nur Zeilenreferenzen); alte DOC-Dateien nur bei `enable_legacy_doc: true`. Die DOC-Konvertierung erfolgt in einem temporaeren Verzeichnis. Originale werden nur gelesen. Fuer bildbasierte PDFs ist keine OCR enthalten. Gesperrte PDFs und Extraktionsfehler stehen mit Fehlermeldung im Manifest.
+Building requires Go 1.26 or later, as specified in `go.mod`. Run `go run . search --query "time tracking"` from the repository or build a standalone Windows executable with `go build -o local-docs.exe .`.
 
-### Webseiten als Quelle
+Pushing a `v*` tag triggers the GitHub Actions release workflow in `.github/workflows/release.yml`. It runs tests and publishes builds for Windows, Linux, and macOS with `SHA256SUMS`.
 
-Zusätzlich zu Ordnern kann eine URL in `web_sources` eingetragen werden. Die Liste steht in der jeweiligen Kategorie oder bei einer Konfiguration ohne Kategorien auf oberster Ebene. `sync` ruft die Seite ab, folgt Links rekursiv und indexiert den Text jeder Seite. Es werden nur Seiten unterhalb des angegebenen URL-Pfads mit gleichem Host besucht; Links nach aussen und Weiterleitungen aus diesem Bereich heraus werden ignoriert.
+## Sources and index behavior
+
+### Local files
+
+`sync` supports PDF, DOCX, ODT, Markdown, and plain text files. Set `"enable_legacy_doc": true` to include older `.doc` files, which are converted in a temporary directory. The original files are read-only. Locked PDFs and extraction failures appear in the manifest with error messages.
+
+### Websites
+
+Add a URL to `web_sources` inside the relevant category, or at the top level in an uncategorized configuration. `sync` fetches the page, follows links recursively, and indexes each page's text. Crawling stays on the configured host within the URL's path scope. Links and redirects outside that scope are skipped.
 
 ```json
-"web_sources": [
-  { "url": "https://kb.example.com/docs/", "username": "", "password": "", "max_pages": 500 }
-]
+{
+  "web_sources": [
+    {"url": "https://kb.example.com/docs/", "username": "", "password": "", "max_pages": 500}
+  ]
+}
 ```
 
-`username` und `password` sind optional und werden als HTTP Basic Auth (z. B. `.htaccess`) nur an den konfigurierten Host gesendet. Sie stehen in der lokalen, nicht versionierten `config.json`. `max_pages` (Standard 500) begrenzt den Umfang. Es werden nur HTML- und Textseiten bis 5 MiB gelesen; `robots.txt` wird nicht ausgewertet, daher nur eigene oder freigegebene Seiten eintragen. Treffer zeigen die URL statt eines Dateipfads und nur eine Textzeile; `page` ist fuer Webseiten nicht verfuegbar. Ist eine Webquelle nicht erreichbar oder die Anmeldung schlaegt fehl, bleiben ihre bisherigen Eintraege erhalten; bei erfolgreichem Abruf verschwinden nicht mehr verlinkte Seiten aus dem Index. Der Index wird nicht automatisch aktualisiert, sondern bei jedem `sync`.
+Optional `username` and `password` values enable HTTP Basic Auth for the configured host. Store them in your local, untracked `config.json`. `max_pages` defaults to 500. The crawler reads HTML and plain text responses up to 5 MiB. It does not evaluate `robots.txt`. Configure only sites you own or have permission to crawl.
 
-`search` durchsucht extrahierten UTF-8-Text mit `rg`. Standardmaessig erscheinen Treffer bevorzugter Varianten zuerst; `--all` zeigt auch alle Fallback-Varianten. Die Ausgabe ist tabellarisch mit ID, Version, Seite/Zeile und Originalpfad. DOCX und ODT haben keine zuverlaessige Seitenzuordnung; dort ist nur eine Textzeile angegeben. `page` erzeugt eine PNG-Datei in `data/views/` und gibt ihren Pfad aus.
+Website results include a URL and line reference. `page` is available for PDFs. If a web source is unreachable or authentication fails, its prior entries are retained. A successful crawl removes pages that are no longer linked. Run `sync` to refresh the index.
 
-`data/manifest.json` enthaelt SHA-256, Originalpfad, Version, Familie, Format, Seitenzahl, Status und relative Indexdateien. Groesse und Aenderungszeit werden nur als schneller Vorfilter verwendet; bei der Synchronisierung wird der SHA-256 der Quelldatei geprueft. Fehlende Quellen werden nicht als geloescht behandelt. Wird eine erreichbare Quelle erneut vollstaendig gescannt, werden nicht mehr vorhandene Eintraege entfernt. Suchindex und Manifest sind abgeleitete Daten; `data/` kann bei Bedarf neu aufgebaut werden.
+### Search output and files
 
-## Sicherheit und Grenzen
+`search` uses `rg` to find case-insensitive literal matches in extracted UTF-8 text. Use `--all` to include fallback variants. `page` writes the PNG into the selected index's `views/` directory and prints its path.
 
-Das Programm schreibt nur in `data/` (bzw. `data_dir`) und bei `init`/`install` eine neue `config.json`. `install` und `update` aendern zusaetzlich die eigene Programmdatei, den User-PATH und die Skill-Ordner. Es verweigert eine Konfiguration, bei der eine Quelle innerhalb des Projektordners oder der Projektordner innerhalb einer Quelle liegt. Dateien mit gleichem Familiennamen und gleicher Version bleiben getrennte Manifest-Eintraege. `-nokey.pdf` hat nur bei dieser Paarung Vorrang. `--all` ist fuer vollstaendige Recherche sinnvoll.
+Each index has a `manifest.json` with source paths, SHA-256 hashes, document families and versions, formats, page counts, statuses, and relative paths to extracted text. Sync retains entries from missing sources. When it successfully scans an available source, it drops entries for files that are gone. The manifest and extracted text can be rebuilt from the sources.
 
-## Repository und Skills
+## File access and safety
 
-Die Skills liegen als einzige bearbeitbare Fassung unter `.agents/skills/` und werden ins Programm eingebettet. `local-docs install` schreibt genau die zur Programmversion passende Fassung in die persoenlichen Skill-Ordner, `local-docs update` frischt sie auf. Codex erkennt sie zusaetzlich automatisch, wenn es in diesem Repository gestartet wird; dann koennen beide Fundorte im Skill-Selektor erscheinen. Vorgaenger-Verknuepfungen aus `scripts/install-skills.ps1` werden von `install --force` gesichert (unter `skill-backups/` im Datenverzeichnis) und ersetzt.
+The CLI rejects source folders that overlap the application directory or the index directory. It writes generated files to `data/` or the configured `data_dir`. Setup can create `config.json`, legacy DOC conversion uses temporary files, and installation and updates write the binary and skills in their installation locations. Windows installation can also edit the user `PATH`.
 
-Fuer ein neues Checkout `local-docs init` (oder `config.example.json` nach `config.json` kopieren) ausfuehren und die Quellordner sowie Werkzeugpfade anpassen. Die Beispielkonfiguration enthaelt keine benutzerspezifischen Werkzeugpfade. `config.json`, `data/`, lokale EXE-Dateien und VS-Code-Einstellungen werden nicht versioniert. Der Quellcode und die Repository-Skills stehen unter GPLv3. Lokal eingebundene Originaldokumente und generierte Indexdaten sind nicht Teil des Repositories.
+Files in the same document family and version keep separate manifest entries. The default search applies variant preference to matching files in that group.
+
+## Repository and skills
+
+Edit the skill sources in `.agents/skills/`. The build embeds them in the binary, and `local-docs install` installs the matching versions into the personal skill directories. `local-docs update` refreshes installed skills. A client that also discovers skills in the repository may show both copies. `local-docs install --force` backs up and replaces older links created by `scripts/install-skills.ps1`. Backups are stored in `skill-backups/` under the application directory.
+
+For a new checkout, run `local-docs init` or copy `config.example.json` to `config.json`, then set your source directories and tool paths. Keep `config.json`, generated index data, local executables, and local VS Code settings out of Git.
+
+The source code and repository skills are licensed under GPLv3. Source documents and generated index data stay outside the repository.

@@ -1,15 +1,19 @@
-# Dokumentationssuche
+# Local documentation search
 
-- Originaldokumente in den konfigurierten Quellordnern ausschliesslich lesen. Nie verschieben, umbenennen oder veraendern.
-- Vor der Nutzung `local-docs init` ausfuehren (oder `config.example.json` nach `config.json` kopieren) und Quellordner sowie Werkzeugpfade pruefen. Datenverzeichnis: `--root`, `LOCAL_DOCS_HOME`, Arbeitsverzeichnis mit `config.json`, sonst `%LOCALAPPDATA%\local-docs`.
-- `local-docs config --path` nennt den Pfad der `config.json`; `local-docs config` oeffnet sie im Editor.
-- Suche mit `local-docs search --query "Begriff"` (ohne installiertes Programm `go run . search ...`); die Ausgabe nennt Originalpfad, Version und PDF-Seite.
-- Fuer eine PDF-Seite `local-docs page --id <ID> --page <N>` verwenden. Die ID steht in den Suchtreffern.
-- `local-docs sync` aktualisiert nur den von diesem Projekt verwalteten Index. Quellordner, die voruebergehend fehlen, bleiben im Manifest erhalten.
-- Webseiten koennen als `web_sources` in `config.json` eingetragen werden (rekursiv, nur innerhalb der URL, optional Basic Auth). Treffer nennen die URL und eine Zeile; Zugangsdaten nie ausgeben oder committen.
-- Bei gleichen Dokumentfamilien und Versionen werden `-nokey.pdf`-Dateien zuerst angezeigt; andere Varianten bleiben suchbar.
+- Use English for repository documentation, examples, and bundled skill instructions.
+- Treat original documents in configured source directories as read-only. Never move, rename, or modify them.
+- Before first use, run `local-docs init` or copy `config.example.json` to `config.json`, then check the source and tool paths. The application directory is selected by `--root`, `LOCAL_DOCS_HOME`, the current directory if it contains `config.json`, or `%LOCALAPPDATA%\local-docs` on Windows. Linux and macOS use the user configuration directory by default.
+- Use `local-docs config --path` to find `config.json` and `local-docs config` to open it in an editor.
+- Search with `local-docs search --query "search term"`. If the program is not installed, run `go run . search ...` from the repository. Results include the original path, version, and PDF page or line reference.
+- Use `local-docs page --id DOCUMENT_ID --page 2` to render a PDF page. Take the document ID from the search result.
+- Use `local-docs categories` to list configured categories. Pass the same `--category NAME` to `sync`, `search`, and `page` when working with a category.
+- `local-docs sync` refreshes the project's index. Entries from temporarily unavailable sources remain in the manifest.
+- Configure websites under `web_sources`. Crawling is recursive and stays within the configured URL scope. HTTP Basic Auth is optional. Results include a URL and line reference. Never print or commit credentials.
+- Within the same document family and version, prefer `-nokey.pdf` matches. Use `search --all` to include fallback variants.
 
-## Repository-Skills
+## Repository skills
 
-- Die Skill-Quelldateien liegen unter `.agents/skills/`. Aenderungen dort vornehmen; sie werden ins Programm eingebettet und per `local-docs install` bzw. `update` in die persoenlichen Skill-Ordner geschrieben. Releases entstehen durch Tags `v*` (GitHub Action); Updates erfolgen nur auf Anfrage (`local-docs update`, Skill `local-doc-update`).
-- `config.json` und `data/` (bzw. `data_dir`) enthalten lokale Pfade bzw. generierte Daten und gehoeren nicht in Git.
+- Treat Codex and Claude as supported clients. Keep all agent-facing features functional in both, including skill installation, discovery, invocation, and the workflows the skills run. Verify affected workflows in both clients when making changes and report any client you could not test.
+- Edit the source skills in `.agents/skills/`. The build embeds them in the program. `local-docs install` copies them into personal skill directories, and `local-docs update` refreshes installed copies.
+- GitHub Actions publishes releases from `v*` tags. Run `local-docs update` only when requested, using the `local-doc-update` skill.
+- Keep `config.json` and generated index data under `data/` or `data_dir` out of Git.

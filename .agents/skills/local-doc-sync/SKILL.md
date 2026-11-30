@@ -1,16 +1,16 @@
 ---
 name: local-doc-sync
-description: Aktualisiere den lokalen Dokumentationsindex auf ausdrueckliche Anfrage und melde Dokumentzahl, Fehler und fehlende Quellen.
+description: Refresh the local documentation index on request and report document counts, errors, and unavailable sources.
 ---
 
-# Dokumentationsindex aktualisieren
+# Refresh the local documentation index
 
-Nutze diesen Skill, wenn der Nutzer den zentralen Dokumentationsindex aktualisieren oder neu einlesen lassen moechte. Normale Dokumentationsfragen gehoeren zum Skill `local-doc-search` und loesen hier keine Synchronisierung aus.
+Use this skill when the user asks to refresh or rebuild the local documentation index. Use `local-doc-search` for ordinary documentation questions.
 
-Das Werkzeug ist das Programm `local-docs` (ohne Installation im Repository `go run .`, siehe dessen `AGENTS.md`). Pruefe, ob `config.json` im Datenverzeichnis vorhanden ist (Standard `%LOCALAPPDATA%\local-docs`, ueberschreibbar mit `--root` oder `LOCAL_DOCS_HOME`); sonst `local-docs init` und den Nutzer die Quellen eintragen lassen. Veraendere weder die Quellordner noch deren Originaldateien.
+Use the `local-docs` CLI or `go run .` from the repository, following its `AGENTS.md`. Check for `config.json` in the application directory. The Windows default is `%LOCALAPPDATA%\local-docs`, which can be overridden with `--root` or `LOCAL_DOCS_HOME`. If the file is missing, run `local-docs init` and ask the user to configure their sources. Treat source folders and original documents as read-only.
 
-`local-docs categories` listet die Kategorien, eine pro Zeile, mit Tab und `default` hinter der Standardkategorie. Verwende fuer `local-docs sync --category NAME` die vom Nutzer angegebene Kategorie, sonst die aktuelle Auswahl im Chat, sonst den konfigurierten Standard. Gibt es Kategorien, aber keine Auswahl und keinen Standard, frage den Nutzer. Bei einem unbekannten Namen zeige die verfuegbaren Kategorien. Wenn der Nutzer mehrere Kategorien synchronisieren moechte, fuehre einen Aufruf je Kategorie aus. Bei leerer Liste oder einer aelteren Version ohne `categories` verwende fuer eine Aktualisierung ohne Kategorie `local-docs sync`.
+`local-docs categories` lists one category per line and marks the default with a tab followed by `default`. Run `local-docs sync --category NAME` using the user's explicit category, the current chat selection, or the configured default, in that order. If categories exist but none is selected or set as the default, ask the user to choose. If the name is unknown, list the available categories. Run one command per category when the user requests several. For an uncategorized configuration or an older version without the `categories` command, use `local-docs sync` for an uncategorized refresh.
 
-Pruefe danach die Ausgabe und `manifest.json` im Datenverzeichnis (die Ausgabe nennt den Pfad): Anzahl der Dokumente, Eintraege mit `status: error` und Warnungen zu fehlenden Quellordnern. Melde diese Zahlen sowie den Zeitpunkt der Aktualisierung. Bei Fehlern nenne die betroffenen Originalpfade und die Ursache. Das gilt auch fuer `web_sources` (URLs): Warnungen wie "web source unavailable" (z. B. HTTP 401 wegen fehlender Zugangsdaten) melden, aber niemals Passwoerter aus `config.json` ausgeben. Ein nicht erreichbarer Quellordner bleibt im Manifest erhalten und darf nicht als leer interpretiert werden.
+Check the command output and the `manifest.json` at the reported path. Report the document count, the number of entries with `status: error`, any unavailable sources, and when the refresh completed. For failures, report the affected original path or URL and the reason, such as an HTTP 401 response. Never disclose credentials from `config.json`. The manifest retains prior entries for unreachable sources.
 
-Die Synchronisierung prueft SHA-256 und extrahiert nur geaenderte Dokumente neu. Sie erstellt keinen Zeitplan.
+Sync checks SHA-256 hashes and re-extracts only changed documents. It runs once per invocation.

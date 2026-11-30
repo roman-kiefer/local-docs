@@ -1,7 +1,7 @@
 {
-  "default_category": "arbeit",
+  "default_category": "work",
   "categories": {
-    "arbeit": {
+    "work": {
       "sources": [
         "C:\\example\\manuals",
         "D:\\example\\release-notes"
