@@ -90,13 +90,14 @@ func isWebDoc(d Document) bool {
 
 type crawler struct {
 	ws     WebSource
+	scheme string
 	host   string
 	prefix string
 	client *http.Client
 }
 
 func (c *crawler) inScope(u *url.URL) bool {
-	if u.Scheme != "http" && u.Scheme != "https" {
+	if u.Scheme != c.scheme {
 		return false
 	}
 	if !strings.EqualFold(u.Host, c.host) {
@@ -117,7 +118,7 @@ func crawl(ws WebSource) ([]webPage, error) {
 	if max <= 0 {
 		max = defaultMaxPages
 	}
-	c := &crawler{ws: ws, host: start.Host, prefix: scopePrefix(start.Path)}
+	c := &crawler{ws: ws, scheme: start.Scheme, host: start.Host, prefix: scopePrefix(start.Path)}
 	c.client = &http.Client{
 		Timeout: 30 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {

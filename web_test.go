@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,6 +101,19 @@ func TestCrawlDoesNotFollowRedirectOutOfScope(t *testing.T) {
 	defer srv.Close()
 	if _, err := crawl(WebSource{URL: srv.URL + "/kb/", Username: "u", Password: "p"}); err == nil {
 		t.Fatal("expected error for out-of-scope redirect")
+	}
+}
+
+func TestCrawlScopeRequiresSourceScheme(t *testing.T) {
+	for _, scheme := range []string{"http", "https"} {
+		c := crawler{scheme: scheme, host: "docs.example.com", prefix: "/kb/"}
+		for _, targetScheme := range []string{"http", "https"} {
+			target := &url.URL{Scheme: targetScheme, Host: c.host, Path: "/kb/page"}
+			want := targetScheme == scheme
+			if got := c.inScope(target); got != want {
+				t.Errorf("scope for %s source and %s target = %t, want %t", scheme, targetScheme, got, want)
+			}
+		}
 	}
 }
 

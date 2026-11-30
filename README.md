@@ -109,7 +109,7 @@ Pushing a `v*` tag triggers the GitHub Actions release workflow in `.github/work
 
 ### Websites
 
-Add a URL to `web_sources` inside the relevant category, or at the top level in an uncategorized configuration. `sync` fetches the page, follows links recursively, and indexes each page's text. Crawling stays on the configured host within the URL's path scope. Links and redirects outside that scope are skipped.
+Add a URL to `web_sources` inside the relevant category, or at the top level in an uncategorized configuration. `sync` fetches the page, follows links recursively, and indexes each page's text. Crawling stays within the configured URL's scheme, host, and path scope. If a site redirects from HTTP to HTTPS, configure its HTTPS URL directly.
 
 ```json
 {
